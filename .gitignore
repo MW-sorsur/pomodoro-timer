@@ -1,0 +1,15 @@
+# System
+Thumbs.db
+Desktop.ini
+
+# Editor
+.vscode/
+.idea/
+
+# Claude Code (local config)
+.claude/
+
+# OS
+*.swp
+*.swo
+*~

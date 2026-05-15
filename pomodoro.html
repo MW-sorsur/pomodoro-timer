@@ -1,0 +1,362 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>番茄钟 - Pomodoro Timer</title>
+<style>
+  :root {
+    --work: #e74c3c;
+    --break: #2ecc71;
+    --long-break: #3498db;
+    --bg: #1a1a2e;
+    --card: #16213e;
+    --text: #eee;
+    --sub: #aaa;
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    font-family: 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    min-height: 100vh;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+
+  .container {
+    text-align: center;
+    padding: 40px 30px;
+    background: var(--card);
+    border-radius: 24px;
+    box-shadow: 0 20px 60px rgba(0,0,0,0.4);
+    width: 380px;
+  }
+
+  h1 {
+    font-size: 1.5rem;
+    font-weight: 600;
+    margin-bottom: 24px;
+    letter-spacing: 2px;
+    color: var(--sub);
+  }
+
+  /* Mode tabs */
+  .modes {
+    display: flex;
+    gap: 6px;
+    margin-bottom: 28px;
+    background: rgba(255,255,255,0.05);
+    border-radius: 12px;
+    padding: 4px;
+  }
+  .mode-btn {
+    flex: 1;
+    padding: 8px 0;
+    border: none;
+    border-radius: 10px;
+    cursor: pointer;
+    font-size: 0.8rem;
+    font-weight: 600;
+    background: transparent;
+    color: var(--sub);
+    transition: all 0.2s;
+    letter-spacing: 1px;
+  }
+  .mode-btn.active {
+    background: rgba(255,255,255,0.1);
+    color: var(--text);
+  }
+
+  /* Timer circle */
+  .timer-wrapper {
+    position: relative;
+    width: 240px;
+    height: 240px;
+    margin: 0 auto 30px;
+  }
+
+  svg {
+    transform: rotate(-90deg);
+    width: 240px;
+    height: 240px;
+  }
+  .track { fill: none; stroke: rgba(255,255,255,0.08); stroke-width: 8; }
+  .progress { fill: none; stroke-width: 8; stroke-linecap: round; transition: stroke-dashoffset 0.3s linear; }
+
+  .time-display {
+    position: absolute;
+    top: 50%; left: 50%;
+    transform: translate(-50%, -50%);
+    font-size: 3.8rem;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: 2px;
+  }
+
+  /* Controls */
+  .controls { display: flex; gap: 12px; justify-content: center; margin-bottom: 20px; }
+  .btn {
+    width: 52px; height: 52px;
+    border-radius: 50%;
+    border: none;
+    cursor: pointer;
+    font-size: 1.1rem;
+    transition: all 0.15s;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .btn:hover { transform: scale(1.08); }
+  .btn:active { transform: scale(0.95); }
+
+  .btn-start {
+    width: 120px; border-radius: 30px;
+    background: var(--work);
+    color: #fff;
+    font-size: 1rem;
+    font-weight: 700;
+    letter-spacing: 2px;
+    gap: 6px;
+  }
+  .btn-start.break-mode { background: var(--break); }
+  .btn-start.long-break-mode { background: var(--long-break); }
+
+  .btn-reset {
+    background: rgba(255,255,255,0.1);
+    color: var(--text);
+  }
+  .btn-skip {
+    background: rgba(255,255,255,0.06);
+    color: var(--sub);
+    font-size: 0.85rem;
+  }
+
+  /* Stats */
+  .stats {
+    font-size: 0.85rem;
+    color: var(--sub);
+    letter-spacing: 1px;
+  }
+  .stats span { color: var(--text); font-weight: 600; }
+
+  /* Footer */
+  .footer {
+    margin-top: 20px;
+    font-size: 0.7rem;
+    color: var(--sub);
+    opacity: 0.5;
+  }
+</style>
+</head>
+<body>
+
+<div class="container">
+  <h1>POMODORO</h1>
+
+  <div class="modes">
+    <button class="mode-btn active" data-mode="work">专注</button>
+    <button class="mode-btn" data-mode="break">短休</button>
+    <button class="mode-btn" data-mode="long-break">长休</button>
+  </div>
+
+  <div class="timer-wrapper">
+    <svg viewBox="0 0 240 240">
+      <circle class="track" cx="120" cy="120" r="112"/>
+      <circle class="progress" cx="120" cy="120" r="112"
+              stroke-dasharray="703.72" stroke-dashoffset="0"/>
+    </svg>
+    <div class="time-display" id="timeDisplay">25:00</div>
+  </div>
+
+  <div class="controls">
+    <button class="btn btn-reset" id="btnReset" title="重置">↺</button>
+    <button class="btn btn-start" id="btnStart">▶ 开始</button>
+    <button class="btn btn-skip" id="btnSkip" title="跳过">⏭</button>
+  </div>
+
+  <div class="stats">
+    今日完成 <span id="sessionCount">0</span> 个番茄
+  </div>
+  <div class="footer">空格键 开始/暂停 &nbsp; R 重置 &nbsp; → 跳过</div>
+</div>
+
+<script>
+  const TIMES = { work: 25 * 60, break: 5 * 60, 'long-break': 15 * 60 };
+  const LABELS = { work: '专注', break: '短休', 'long-break': '长休' };
+  const COLORS = { work: '#e74c3c', break: '#2ecc71', 'long-break': '#3498db' };
+  const CIRCUMFERENCE = 2 * Math.PI * 112; // ~703.72
+
+  let mode = 'work';
+  let remaining = TIMES[mode];
+  let total = TIMES[mode];
+  let running = false;
+  let timerId = null;
+  let sessions = parseInt(localStorage.getItem('pomodoro_sessions') || '0', 10);
+  let today = localStorage.getItem('pomodoro_date') || '';
+
+  // Reset daily count
+  const todayStr = new Date().toDateString();
+  if (today !== todayStr) {
+    sessions = 0;
+    localStorage.setItem('pomodoro_date', todayStr);
+    localStorage.setItem('pomodoro_sessions', '0');
+  }
+
+  // DOM
+  const timeDisplay = document.getElementById('timeDisplay');
+  const btnStart = document.getElementById('btnStart');
+  const btnReset = document.getElementById('btnReset');
+  const btnSkip = document.getElementById('btnSkip');
+  const modeBtns = document.querySelectorAll('.mode-btn');
+  const progressCircle = document.querySelector('.progress');
+  const sessionSpan = document.getElementById('sessionCount');
+
+  sessionSpan.textContent = sessions;
+
+  function fmt(sec) {
+    const m = Math.floor(sec / 60);
+    const s = sec % 60;
+    return String(m).padStart(2, '0') + ':' + String(s).padStart(2, '0');
+  }
+
+  function updateDisplay() {
+    timeDisplay.textContent = fmt(remaining);
+    const fraction = (total - remaining) / total;
+    progressCircle.style.strokeDashoffset = CIRCUMFERENCE * fraction;
+  }
+
+  function setMode(m) {
+    mode = m;
+    remaining = TIMES[m];
+    total = TIMES[m];
+    running = false;
+    clearInterval(timerId);
+    timerId = null;
+    btnStart.innerHTML = '▶ 开始';
+    btnStart.className = 'btn btn-start';
+    updateDisplay();
+
+    modeBtns.forEach(b => b.classList.toggle('active', b.dataset.mode === m));
+    document.title = `${LABELS[m]} - ${fmt(remaining)}`;
+  }
+
+  function tick() {
+    if (remaining <= 0) {
+      clearInterval(timerId);
+      timerId = null;
+      running = false;
+      btnStart.innerHTML = '▶ 开始';
+      btnStart.className = 'btn btn-start';
+      notify();
+      if (mode === 'work') {
+        sessions++;
+        localStorage.setItem('pomodoro_sessions', String(sessions));
+        sessionSpan.textContent = sessions;
+      }
+      return;
+    }
+    remaining--;
+    total = TIMES[mode]; // keep total stable while ticking
+    updateDisplay();
+    document.title = `${LABELS[mode]} - ${fmt(remaining)}`;
+  }
+
+  function toggle() {
+    if (running) {
+      clearInterval(timerId);
+      timerId = null;
+      running = false;
+      btnStart.innerHTML = '▶ 开始';
+      btnStart.className = 'btn btn-start';
+    } else {
+      total = remaining; // snap total to current remaining for smooth progress
+      running = true;
+      timerId = setInterval(tick, 1000);
+      btnStart.innerHTML = '⏸ 暂停';
+      const cls = mode === 'break' ? 'break-mode' : mode === 'long-break' ? 'long-break-mode' : '';
+      btnStart.className = 'btn btn-start ' + cls;
+      progressCircle.style.stroke = COLORS[mode];
+    }
+  }
+
+  function reset() {
+    clearInterval(timerId);
+    timerId = null;
+    running = false;
+    remaining = TIMES[mode];
+    total = TIMES[mode];
+    btnStart.innerHTML = '▶ 开始';
+    btnStart.className = 'btn btn-start';
+    updateDisplay();
+    document.title = `${LABELS[mode]} - ${fmt(remaining)}`;
+  }
+
+  function skip() {
+    clearInterval(timerId);
+    timerId = null;
+    running = false;
+    remaining = 0;
+    total = TIMES[mode];
+    updateDisplay();
+    if (mode === 'work') {
+      sessions++;
+      localStorage.setItem('pomodoro_sessions', String(sessions));
+      sessionSpan.textContent = sessions;
+    }
+    btnStart.innerHTML = '▶ 开始';
+    btnStart.className = 'btn btn-start';
+    notify();
+  }
+
+  function notify() {
+    // Play sound
+    const ctx = new (window.AudioContext || window.webkitAudioContext)();
+    [523.25, 659.25, 783.99, 1046.5].forEach((freq, i) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.value = freq;
+      gain.gain.setValueAtTime(0.15, ctx.currentTime + i * 0.15);
+      gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + i * 0.15 + 0.3);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(ctx.currentTime + i * 0.15);
+      osc.stop(ctx.currentTime + i * 0.15 + 0.3);
+    });
+
+    // Browser notification
+    if (Notification.permission === 'granted') {
+      const msg = mode === 'work' ? '休息一下吧！' : '开始专注吧！';
+      new Notification('番茄钟', { body: msg });
+    } else if (Notification.permission === 'default') {
+      Notification.requestPermission();
+    }
+  }
+
+  // Event bindings
+  btnStart.addEventListener('click', toggle);
+  btnReset.addEventListener('click', reset);
+  btnSkip.addEventListener('click', skip);
+
+  modeBtns.forEach(b => {
+    b.addEventListener('click', () => setMode(b.dataset.mode));
+  });
+
+  document.addEventListener('keydown', e => {
+    if (e.code === 'Space') { e.preventDefault(); toggle(); }
+    if (e.code === 'KeyR') reset();
+    if (e.code === 'ArrowRight') skip();
+  });
+
+  // Initial render
+  updateDisplay();
+  progressCircle.style.stroke = COLORS[mode];
+</script>
+</body>
+</html>
